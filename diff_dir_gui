@@ -1,0 +1,187 @@
+#!/usr/bin/python3
+
+# CONFIDENTIAL AND PROPRIETARY CODE
+# =====================================================================
+# Copyright (c) 2025 [Yuan Ming Yu]. All rights reserved.
+# This code is confidential and proprietary to [Yuan Ming Yu].
+#
+# Unauthorized copying, modification, distribution, or disclosure of this
+# code is strictly prohibited.
+#
+# This code is provided "as-is" without any warranty, express or implied.
+# Use at your own risk.
+#
+# For any inquiries regarding usage or licensing, please contact:
+# [Contact Information or Legal Team Email]
+# =====================================================================
+# Author		: Yuan Ming Yu
+# Date			: 2025/08/01
+# Description	: Differentiate contents between two different directoies
+#		  		  with GUI
+# =====================================================================
+
+import os, sys, re, time, optparse
+import subprocess as sp
+import tkinter as tk
+from tkinter import ttk
+from tkinter import filedialog
+
+# default text editor
+def_editor = 'nedit'
+
+# all available diff command
+all_diff_cmd = ['tkdiff', 'diff']
+
+
+# ---------------------------------------------------------------------
+# get command options
+# ---------------------------------------------------------------------
+def get_cmd_opt(file_name):
+	usage = []
+	usage.append(f'Usage: {file_name} [options]')
+	usage.append(f'Description: differentiate two directories in GUI mode')
+	parser = optparse.OptionParser(usage = '\n'.join(usage))
+	parser.add_option('--d1', dest = 'd1', help = '1st directory to compare',
+			  metavar = 'DIR', default = '')
+	parser.add_option('--d2', dest = 'd2', help = '2nd directory to compare',
+			  metavar = 'DIR', default = '')
+	(options, args) = parser.parse_args()
+	options.d1 = os.path.realpath(options.d1) if options.d1 else ''
+	options.d2 = os.path.realpath(options.d2) if options.d2 else ''
+	if options.d1 and not os.path.isdir(options.d1):
+		sys.exit(f'<ERROR>: Invalid DIR1 = {options.d1}')
+	if options.d2 and not os.path.isdir(options.d2):
+		sys.exit(f'<ERROR>: Invalid DIR2 = {options.d2}')
+	return options
+	
+
+# ---------------------------------------------------------------------
+# select directory
+# ---------------------------------------------------------------------
+def select_dir(label):
+	dir_path = filedialog.askdirectory()
+	label.config(text = dir_path)
+
+
+# ---------------------------------------------------------------------
+# same hierarchy diff
+# ---------------------------------------------------------------------
+def same_hier_diff(combo, d1, d2):
+	global diff_cmd_combo
+	d1_path = d1.cget('text') + combo.get()
+	d2_path = d2.cget('text') + combo.get()
+	os.system(f'{diff_cmd_combo.get()} {d1_path} {d2_path} &')
+
+
+# ---------------------------------------------------------------------
+# different hierarchy diff
+# ---------------------------------------------------------------------
+def diff_hier_diff(d1_combo, d2_combo):
+	global options, diff_cmd_combo
+	d1_path = options.d1 + d1_combo.get()
+	d2_path = options.d2 + d2_combo.get()
+	os.system(f'{diff_cmd_combo.get()} {d1_path} {d2_path} &')
+
+
+# ---------------------------------------------------------------------
+# run diff directory
+# ---------------------------------------------------------------------
+def run_diff_dir():
+	global d1_label, d2_label, options
+	options.d1 = d1_label.cget('text')
+	options.d2 = d2_label.cget('text')
+	diff_dir_gui(options)
+
+
+# ---------------------------------------------------------------------
+# open file
+# ---------------------------------------------------------------------
+def open_file(file_path):
+	global def_editor
+	os.system(f'{def_editor} {file_path} &')
+
+
+# ---------------------------------------------------------------------
+# diff directories in GUI
+# ---------------------------------------------------------------------
+def diff_dir_gui(options):
+	global d1_label, d2_label, diff_cmd_combo, window, all_diff_cmd
+
+	# get directory difference
+	same_hier = []
+	d1_only = []
+	d2_only =[]
+	if options.d1 and options.d2:
+		output = sp.getoutput(f'diff -rq {options.d1} {options.d2}')
+		for line in output.split('\n'):
+			i = line.split()
+			if line.startswith('Files'):
+				same_hier.append(re.sub('^' + options.d1, '', i[1]))
+			else:
+				if i[2].startswith(options.d1):
+					file_path = re.sub('^' + options.d1, '', i[2][:-1]) + '/' + i[3]
+					d1_only.append(file_path)
+				else:
+					file_path = re.sub('^' + options.d2, '', i[2][:-1]) + '/' + i[3]
+					d2_only.append(file_path)
+
+	# GUI setup
+	bold_font = ('Arial', 12, 'bold')
+
+	# select directory layout
+	sel_dir_label = tk.Label(window, text = 'Select Directory', font = bold_font)
+	sel_dir_label.grid(row = 0, column = 0, columnspan = 2, padx = 10, pady = 10, sticky = 'w')
+	d1_browse = tk.Button(window, text = 'Select D1', width = 8,
+			      		  command = lambda:select_dir(d1_label))
+	d1_browse.grid(row = 1, column = 0, padx = 10, sticky = 'w')
+	d1_label = tk.Label(window, text = options.d1)
+	d1_label.grid(row = 1, column = 1, sticky = 'w')
+	d2_browse = tk.Button(window, text = 'Select D2', width = 8,
+			      		  command = lambda:select_dir(d2_label))
+	d2_browse.grid(row = 2, column = 0, padx = 10, sticky = 'w')
+	d2_label = tk.Label(window, text = options.d2)
+	d2_label.grid(row = 2, column = 1, sticky = 'w')
+	diff_dir = tk.Button(window, text = 'Diff Dir', width = 8,
+		      		  	 command = lambda:run_diff_dir())
+	diff_dir.grid(row = 3, column = 0, padx = 10, sticky = 'w')
+	diff_cmd_combo = ttk.Combobox(window, values = all_diff_cmd	, width = 15)
+	diff_cmd_combo.current(0)
+	diff_cmd_combo.grid(row = 3, column = 1, sticky = 'w')
+
+	# same hierarchy
+	same_hier_label = tk.Label(window, text = 'Same Hierarchy', font = bold_font)
+	same_hier_label.grid(row = 4, column = 0, columnspan = 2, padx = 10, pady = 10, sticky = 'w')
+	same_hier_button = tk.Button(window, text = 'Run Diff', width = 8,
+								 command = lambda:same_hier_diff(same_hier_combo, d1_label, d2_label))
+	same_hier_button.grid(row = 5, column = 0, padx = 10, sticky = 'w')
+	same_hier_combo = ttk.Combobox(window, values = same_hier, width = 40)
+	same_hier_combo.grid(row = 5, column = 1, sticky = 'w')
+	
+	# directory only
+	dir_only_label = tk.Label(window, text = 'Directory Only', font = bold_font)
+	dir_only_label.grid(row = 6, column = 0, columnspan = 2, padx = 10, pady = 10, sticky = 'w')
+	d1_open = tk.Button(window, text = 'Open D1', width = 8,
+						command = lambda:open_file(options.d1 + d1_sel_combo.get()))
+	d1_open.grid(row = 7, column = 0, padx = 10, sticky = 'w')
+	d1_sel_combo = ttk.Combobox(window, values = d1_only, width = 40)
+	d1_sel_combo.grid(row = 7, column = 1, sticky = 'w')
+	d2_open = tk.Button(window, text = 'Open D2', width = 8,
+						command = lambda:open_file(options.d2 + d2_sel_combo.get()))
+	d2_open.grid(row = 8, column = 0, padx = 10, sticky = 'w')
+	d2_sel_combo = ttk.Combobox(window, values = d2_only, width = 40)
+	d2_sel_combo.grid(row = 8, column = 1, sticky = 'w')
+	diff_hier_button = tk.Button(window, text = 'Run Diff', width = 8,
+								 command = lambda:diff_hier_diff(d1_sel_combo, d2_sel_combo))
+	diff_hier_button.grid(row = 9, column = 0, padx = 10, sticky = 'w')
+
+
+# ---------------------------------------------------------------------
+# main function
+# ---------------------------------------------------------------------
+if __name__ == '__main__':
+	options = get_cmd_opt(os.path.basename(sys.argv[0]))
+	window = tk.Tk()
+	window.title('Differentiate Two Directories')
+	window.geometry('550x400')
+	diff_dir_gui(options)
+	window.mainloop()
